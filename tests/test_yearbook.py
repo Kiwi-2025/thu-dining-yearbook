@@ -19,6 +19,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import demo
 import bonuses
+import hypotheses
 import portal
 import posters
 import privacy
@@ -200,6 +201,44 @@ class ProjectionTest(unittest.TestCase):
                                   check=True,capture_output=True,text=True)
             self.assertTrue(json.loads(replay.stdout)['模拟数据'])
 
+
+    def test_agent_authored_hypotheses(self):
+        def side(year, metric, keys=None):
+            return dict(year=year,metric=metric,**({'keys':keys} if keys else {}))
+        def query(a,b,direction='gt',gap=5):
+            return dict(left=a,right=b,relation=direction,min_gap_pp=gap)
+        probes=[
+            query(side(2025,'early_lunch'),side(2024,'early_lunch'),gap=20),
+            query(side(2025,'weekday',['周三','周四']),side(2024,'weekday',['周三','周四'])),
+            query(side(2025,'day_pattern',['至少三餐']),side(2024,'day_pattern',['至少三餐']),'lt',10),
+            query(side(2025,'early_dinner'),side(2024,'early_dinner'),gap=10),
+            query(side(2025,'meal_period',['午餐','晚餐']),side(2025,'meal_period',['午餐'])),
+            query(side(2025,'food',['拉面','饺子']),side(2024,'food',['拉面'])),
+            query(side(2025,'unknown'),side(2024,'early_lunch')),
+            dict(query(side(2025,'early_lunch'),side(2024,'early_lunch')),title='伪造金额'),
+        ]
+        view=privacy.present(self.data,'percent')
+        cards,results=hypotheses.evaluate(view,probes)
+        self.assertEqual([r['status'] for r in results],['accepted']*3+['rejected']*5)
+        self.assertEqual([v['percent'] for v in results[0]['values']],[72.8,45.1])
+        self.assertEqual([v['percent'] for v in results[1]['values']],[30.1,24.3])
+        self.assertEqual([v['percent'] for v in results[2]['values']],[18.1,38.6])
+        self.assertEqual(len(cards),3)
+        snap=hypotheses.snapshot(view)
+        self.assertEqual(snap[1]['metrics']['early_lunch']['percent'],72.8)
+        self.assertEqual(snap[1]['metrics']['weekday']['percent_by_key']['周三'],14.1)
+        self.assertNotIn('hall_spend',hypotheses.snapshot(privacy.present(self.data,'none'))[1]['metrics'])
+        self.assertNotIn('cents',json.dumps(snap))
+        self.assertNotIn('伪造金额',json.dumps(results,ensure_ascii=False))
+        for c in cards:
+            text=posters.bonus_card(c,1,True)
+            self.assertIn('分母：',text)
+            self.assertNotIn('元',text)
+        blocked=[query(side(2025,'hall_spend',['紫荆园']),side(2025,'hall_visits',['紫荆园']),gap=3)]
+        self.assertEqual(hypotheses.evaluate(privacy.present(self.data,'none'),blocked)[0],[])
+        # Same year labels are allowed only with comparable date coverage.
+        view['各年'][0]['until']='2024-11-30'
+        self.assertEqual(hypotheses.evaluate(view,probes[:1])[0],[])
 
 class BrowserTest(unittest.TestCase):
     def test_auth_and_export_using_intercepted_pages(self):

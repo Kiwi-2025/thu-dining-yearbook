@@ -125,9 +125,11 @@ def main():
     p.add_argument('--posters', type=Path, help='将九张海报和预览输出到新目录')
     p.add_argument('--save-summary', type=Path, help='明确选择保存汇总，供离线重绘')
     extras = p.add_mutually_exclusive_group()
-    extras.add_argument('--extras', type=int, choices=range(4), default=0,
+    extras.add_argument('--extras', type=int, choices=range(4), default=None,
                         help='自动挑选最多 0 至 3 张有证据的年度彩蛋（默认 0）')
     extras.add_argument('--extra-id', action='append', help='从 --insights 候选中选编号，可重复指定最多三项')
+    p.add_argument('--analysis-data', action='store_true', help='明确允许 Agent 查看可组合的安全比例与分母，提出假设')
+    p.add_argument('--hypotheses', type=Path, help='Agent 自拟的结构化比较假设 JSON，验证通过才有彩蛋')
     p.add_argument('--insights', action='store_true', help='明确允许在终端输出经隐私过滤的彩蛋候选及已选编号')
 
     from privacy import MODES, present
@@ -135,7 +137,7 @@ def main():
     args = p.parse_args()
     if args.web_export and not args.online:
         raise Stop('--web-export 需要同时指定 --online。')
-    if (args.extras or args.extra_id) and not (args.posters or args.insights):
+    if (args.extras or args.extra_id or args.hypotheses) and not (args.posters or args.insights or args.analysis_data):
         raise Stop('彩蛋需要 --posters 成图或 --insights 预览。')
     if args.local and args.save_summary:
         raise Stop('离线模式无需再保存汇总。')
@@ -164,20 +166,26 @@ def main():
     else:
         data=online(*args.online, web_export=args.web_export)
     if isinstance(data, dict):
-        if data.get('展示模式') != args.money or args.money=='full' or not (args.posters or args.insights):
-            raise Stop('已过滤汇总只能使用原展示模式和 --posters 重绘或 --insights 查看彩蛋。')
+        if data.get('展示模式') != args.money or args.money=='full' or not (args.posters or args.insights or args.analysis_data):
+            raise Stop('已过滤汇总只能使用原展示模式和 --posters 重绘或明确的 --insights / --analysis-data 分析。')
         view=data
     else:
         validate(data)
         view=present(data,args.money)
     if is_demo:
         view=dict(view, 模拟数据=True)
-    available, selected = [], []
-    if args.insights or args.extras or args.extra_id:
+    available, selected, checks = [], [], []
+    if args.insights or args.extras or args.extra_id or args.hypotheses or args.analysis_data:
         from bonuses import candidates, select
         projected=present(data,'relative') if args.money=='full' else view
-        available=candidates(projected)
-        selected=select(available,args.extras,args.extra_id)
+        if args.hypotheses:
+            from hypotheses import read_queries,evaluate
+            available,checks=evaluate(projected,read_queries(args.hypotheses))
+            limit=args.extras if args.extras is not None else 3
+            selected=(select(available,ids=args.extra_id) if args.extra_id else available[:limit])
+        else:
+            available=candidates(projected)
+            selected=select(available,args.extras or 0,args.extra_id)
     if path:
         saved = data if args.money=='full' else view
         if is_demo and args.money=='full':
@@ -188,9 +196,14 @@ def main():
         from posters import render
         render(view, args.posters, demo=is_demo, full_data=data if args.money=='full' else None, bonuses=selected)
         print('海报已生成。', file=sys.stderr)
-    if args.insights:
-        print(json.dumps({'展示模式':args.money,'模拟数据':is_demo,'年度彩蛋候选':available,
-                          '已选彩蛋':[c['id'] for c in selected]},ensure_ascii=False))
+    if args.insights or args.analysis_data:
+        payload={'展示模式':args.money,'模拟数据':is_demo}
+        if args.insights:
+            payload.update(年度彩蛋候选=available,已选彩蛋=[c['id'] for c in selected],假设验证=checks)
+        if args.analysis_data:
+            from hypotheses import snapshot
+            payload['可组合分析数据']=snapshot(projected)
+        print(json.dumps(payload,ensure_ascii=False))
     elif not args.posters and not path:
         print(json.dumps(view,ensure_ascii=False))
 

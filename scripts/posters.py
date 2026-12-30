@@ -456,12 +456,14 @@ def bonus_card(candidate, index, demo):
     body+=band('从真实记录找到的额外观察' if not demo else '虚构记录中的额外观察',
                color=LIME,fg=INK)
     for i, item in enumerate(candidate['values']):
-        y=600+i*153
+        y=600+i*(190 if 'denominator' in item else 153)
         value=item['percent']
         body+=text(64,y,item['label'],38,MILK,width=650)
         body+=text(1016,y,percent(value),46,LIME,'end',250)
         body+=rect(64,y+34,952,37,'#60477a',18)
         body+=rect(64,y+34,952*value/100,37,LIME if i%2==0 else ORANGE,18)
+        if 'denominator' in item:
+            body+=text(64,y+113,'分母：'+item['denominator'],30,LILAC,width=950)
     if len(candidate['values'])==2:
         a,b=(v['percent'] for v in candidate['values'])
         body+=stats([(f'{abs(a-b):.1f}', '两项占比相差 · 百分点')],y=955,height=190,bg=LILAC)

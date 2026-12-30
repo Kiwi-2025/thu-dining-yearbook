@@ -43,7 +43,8 @@ def present(data,mode='relative'):
                 食堂笔数占比={h:pct(n,r['tx']) for h,n,c,days in halls},
                 搭配餐次占比=[[h,a,b,pct(n,m)] for h,a,b,n in d['pairs']],
                 午餐十二点前占比=pct(sum(hours[10:12]),periods[1]),
-                晚餐十八点前占比=pct(sum(hours[16:18]),periods[3]))
+                晚餐十八点前占比=pct(sum(hours[16:18]),periods[3]),
+                午餐样本充足=periods[1]>=20,晚餐样本充足=periods[3]>=20)
             from calendar import monthrange
             from datetime import date
             end=date.fromisoformat(r['until'])

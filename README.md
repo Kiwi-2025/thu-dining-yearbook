@@ -33,7 +33,40 @@ python scripts/yearbook.py --demo --extras 3 --posters ../demo-with-extras
 
 候选包括同餐搭配的两个条件方向、食堂支出与刷卡份额差异、不同月份的支出和餐次高峰、可比秋季的餐段/口味变化，以及完整年度的品类变化。以实际证据为准，不推断物价、健康或私人行踪。彩蛋统一展示百分比；none 不生成支出类彩蛋。
 
-**让 Agent 自己选择**：经本人同意查看筛选后的候选后，可在一次取数时加 `--insights`，并在许可保留汇总时加 `--save-summary`。以下用虚构数据示范：
+**让 Agent 自己提出并验证假设（推荐）**：不是让 Agent 只从固定规律里挑选。它可以自主组合 19 个聚合指标的年份、类别、互斥分组及比较方向。程序重新计算比例，检查样本、隐私、时间窗和差异门槛；不接受 Agent 填入的结果数字，验证失败不出图。
+
+一次取数后明确允许 Agent 查看安全比例时，使用：
+
+```sh
+python scripts/yearbook.py --demo --money percent --analysis-data --save-summary ../hypothesis-demo-summary.json
+```
+
+示例：Agent 发现虚构年鉴中午餐饭点似乎提前，提出可证伪的假设“2025 年 12 点前开午餐的占比比 2024 年高至少 20 个百分点”。将下面保存为 `hypotheses.json`：
+
+```json
+[
+  {
+    "left": {"year": 2025, "metric": "early_lunch"},
+    "right": {"year": 2024, "metric": "early_lunch"},
+    "relation": "gt",
+    "min_gap_pp": 20
+  },
+  {
+    "left": {"year": 2025, "metric": "early_dinner"},
+    "right": {"year": 2024, "metric": "early_dinner"},
+    "relation": "gt",
+    "min_gap_pp": 10
+  }
+]
+```
+
+```sh
+python scripts/yearbook.py --local ../hypothesis-demo-summary.json --money percent --hypotheses hypotheses.json --insights --posters ../hypothesis-album
+```
+
+真实运行测试：第一条 72.8% 对 45.1%，差 27.7 个百分点，通过；第二条 61.4% 对 57.0%，只差 4.4 个百分点，拒绝，不生成图。以上为虚构示例。真实 Agent 可检查数据并自行构造新的分组（例如两天或多个食堂的合计份额），不局限于这两个假设。原九图和对照图始终保留。更多指标、分母、样本门槛和隐私规则见[结构化假设协议](references/hypotheses.md)。
+
+**只选内置候选**：经本人同意查看筛选后的候选后，可在一次取数时加 `--insights`，并在许可保留汇总时加 `--save-summary`。以下用虚构数据示范：
 
 ```sh
 python scripts/yearbook.py --demo --insights --save-summary ../demo-summary.json
