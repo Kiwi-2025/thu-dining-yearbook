@@ -1,5 +1,4 @@
 interface:
   display_name: "清华食堂年鉴"
-  short_description: "按隐私偏好分析食堂消费与生活节奏，用 AI 制作完整校园年鉴图集"
-  default_prompt: "请用 $thu-dining-yearbook 制作清华食堂年鉴。先问我是否展示金额，再用本地汇总主动发现规律，在中途结合数据问我更关心饭点、口味还是食堂。使用卡通二校门、笑脸食物和图标对比，配上获准的关键数字，由 AI 生成完整图集和个性祝福。"
-
+  short_description: "在本机生成九张清华食堂海报和跨年对照，支持校园认证、Excel 与离线汇总"
+  default_prompt: "请用 $thu-dining-yearbook 做我的清华食堂年鉴，先确认年份和消费展示偏好，再用本地数据生成九张海报、九宫格和可用的跨年对照。"

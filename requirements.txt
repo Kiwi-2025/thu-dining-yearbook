@@ -1,0 +1,5 @@
+# 仅在线认证及本地 PNG 排版需要 Playwright。
+playwright>=1.51,<2
+openpyxl>=3.1.5,<4
+defusedxml>=0.7.1,<1
+cryptography>=44
