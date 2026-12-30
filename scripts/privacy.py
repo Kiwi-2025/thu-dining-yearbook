@@ -15,6 +15,9 @@ def present(data,mode='relative'):
     result={'展示模式':mode,'范围':base['范围'],'图集清单':base['图集清单'],
             '缺详细分组年份':base['缺详细分组年份'],'满足秋季同期条件':comparable(data),
             '各年':[],'规律候选':[],'分主题发现':[]}
+    if not spending:
+        annual = result['图集清单']['年度']
+        annual[:] = [{'月消费':'月餐次', '结账单':'餐段构成'}.get(s,s) for s in annual]
     if not strict:
         result['总览']={k:base['总览'][k] for k in ('meals','tx','days','main','known','hot_days')}
     for r in data:
@@ -29,12 +32,13 @@ def present(data,mode='relative'):
             row.update({k:r[k] for k in ('days','meals','tx','main','known','foods','hot','hot_days','cold','paired','bread','morning')})
         d=r.get('detail')
         if d:
+            halls = d['halls'] if spending else sorted(d['halls'], key=lambda x:(-x[1],x[0]))
             hours=d['hours']
             periods=[sum(hours[l:u]) for l,u in [(5,10),(10,14),(14,16),(16,20)]]+[sum(hours[20:])+sum(hours[:5])]
             row.update(餐段占比=[pct(n,m) for n in periods],整点占比=[pct(n,m) for n in hours],
                 星期餐次占比=[pct(n,m) for n,_ in d['week']],月餐次占比=[pct(v[0],m) for v in d['month']],
                 每日餐次分布=[pct(n,r['days']) for n in d['dayhist']],
-                食堂笔数占比={h:pct(n,r['tx']) for h,n,c,days in d['halls']},
+                食堂笔数占比={h:pct(n,r['tx']) for h,n,c,days in halls},
                 搭配餐次占比=[[h,a,b,pct(n,m)] for h,a,b,n in d['pairs']],
                 午餐十二点前占比=pct(sum(hours[10:12]),periods[1]),
                 晚餐十八点前占比=pct(sum(hours[16:18]),periods[3]))
@@ -45,10 +49,10 @@ def present(data,mode='relative'):
                             for j,(_,_,days) in enumerate(d['month'],1)]
             if not strict:
                 row.update(窗口数量=d['windows'],最长连续天数=d['streak'],半小时峰值=d['peak'],
-                    食堂笔数与天数=[[h,n,days] for h,n,c,days in d['halls']],
+                    食堂笔数与天数=[[h,n,days] for h,n,c,days in halls],
                     月度餐次与天数=[[n,days] for n,c,days in d['month']],搭配=d['pairs'],餐段次数=periods)
             if spending:
-                row.update(食堂消费占比={h:pct(c,r['cents']) for h,n,c,days in d['halls']},
+                row.update(食堂消费占比={h:pct(c,r['cents']) for h,n,c,days in halls},
                     支出前列窗口占比=[[h,w,pct(c,r['cents'])] for h,w,n,c,days in d['stalls']],
                     月消费占比=[pct(c,r['cents']) for n,c,days in d['month']],
                     星期消费占比=[pct(c,r['cents']) for n,c in d['week']])
@@ -57,7 +61,9 @@ def present(data,mode='relative'):
                 row['同期餐段占比']=[pct(n,sum(t for t,c in a)) for n,c in a]
                 row['同期麻辣粉面占比']=[pct(n,main) for n in d['groups']]
                 if not strict:row['同期餐段次数']=[n for n,c in a]
-                if spending:row['同期餐段消费占比']=[pct(c,sum(t for t,c in a)) for n,c in a]
+                if spending:
+                    autumn_total = sum(cost for _, cost in a)
+                    row['同期餐段消费占比'] = [pct(cost, autumn_total) for _, cost in a]
         result['各年'].append(row)
     # Only known, numeric comparisons built from the permitted projection.
     rows=result['各年']
@@ -81,7 +87,7 @@ def present(data,mode='relative'):
             for i,key in [(1,'午餐十二点前占比'),(3,'晚餐十八点前占比')]:
                 if min(r['各时段餐次'][i] for r in base['各年'])>=20:
                     series('节奏',key,[r[key] for r in rows])
-            series('节奏','消费日至少三餐的比例',[r['每日餐次分布'][2] for r in rows])
+            series('节奏','用餐日至少三餐的比例',[r['每日餐次分布'][2] for r in rows])
             key='食堂消费占比' if spending else '食堂笔数占比'
             series('食堂',key+'前两家合计',[round(sum(sorted(r[key].values(),reverse=True)[:2]),1) for r in rows],4)
             if comparable(data) and min(sum(r['detail']['autumn'][i][0] for i in (1,3)) for r in data)>=30:

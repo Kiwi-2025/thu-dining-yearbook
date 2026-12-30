@@ -1,0 +1,105 @@
+# 清华食堂年鉴
+
+哪家食堂去得最勤？午饭常在十二点前还是十二点后？用本人的清华校园卡记录，在电脑上生成 **九张年度海报、一张九宫格和跨年对比图**。默认隐藏金额。支持浏览器认证、官网 Excel 和本地汇总，无需图片 API 或模型密钥。
+
+<p align="center">
+  <a href="assets/demo/grid.png"><img width="720" src="assets/demo/grid.png" alt="虚构数据生成的九张食堂年鉴海报，依次是封面、食堂榜、窗口偏好、同餐组合、月份、日历、开饭时刻、星期分布和年度小票"></a>
+</p>
+
+<p align="center">用 <code>--demo</code> 生成的虚构示例，点图查看大图</p>
+
+## 先试一遍
+
+在仓库根目录使用 Python 3.10 或更高版本。以下命令适用于 macOS 和 Linux。Windows 可用 `.venv\Scripts\activate` 激活环境。
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m playwright install chromium
+python scripts/yearbook.py --demo --posters ../demo-album
+```
+
+打开 `../demo-album/grid.png` 查看排版。所有图片为 **1080 × 1440 PNG**。海报用本地浏览器排版，页面禁用网络和脚本。程序也可以使用已安装的 Chrome。Linux 如果显示方框，请安装简体中文字体，如 Noto Sans CJK SC。
+
+## 用自己的数据
+
+每次只选一种来源。输出目录必须是新目录。请将个人文件放在仓库外的私有、非同步位置。
+
+### 在浏览器登录
+
+```sh
+python scripts/yearbook.py --online 2023 2026 --posters ../my-album
+```
+
+1. 在本机交互终端输入本人学号，输入内容不回显。单年把两个年份写成相同的值。
+2. 在弹出的[清华校园卡官网](https://card.tsinghua.edu.cn/)窗口完成学校认证。请核对本人账号。页面支持时会预填学号，密码、扫码和验证操作由你完成。若停在登录选择页，点击统一身份认证。五分钟内未登录会退出。
+3. 返回校园卡网站后，程序使用这次浏览器会话查询本人交易，按年度汇总并关闭临时浏览器，再在本机出图。无需复制 Cookie，也不会读取日常浏览器的个人资料目录。
+
+默认沿用原项目的本人交易查询接口，可保留食堂窗口名。若希望通过网页上的 **EXCEL导出** 获取数据，在执行前选用 `--web-export`。这个模式只处理官网临时下载的工作簿，读取后删除临时下载。它可能只有食堂名。
+
+**非官方、非商业个人工具。** 仅在学校允许的情况下使用在线功能。一次最多查询连续四个自然年，每年一次，间隔至少五秒。会话失效、拒绝访问、记录异常或结果不完整时停止，不自动翻页或切换来源重试。无法确认权限时使用本地文件。
+
+### 已有官网 Excel
+
+```sh
+python scripts/yearbook.py --xlsx ../2024.xlsx ../2025.xlsx --posters ../offline-album
+```
+
+每年一份，先在官网选好全年日期和所有交易类型。程序按交易时间确定年份，不会修改已有工作簿。Excel 本身无法证明导出覆盖全年，请自行确认所选起止日期。仅有食堂名时，窗口榜换成到访天数或笔数占比，同餐组合换成午晚餐饭点对照。
+
+### 保存汇总，离线重绘
+
+需要重绘时，在首次运行时加 `--save-summary`。以下两条使用同一份本地数据。
+
+```sh
+python scripts/yearbook.py --xlsx ../2025.xlsx --money relative --save-summary ../summary.json
+python scripts/yearbook.py --local ../summary.json --money relative --posters ../redrawn-album
+```
+
+不指定 `--posters` 或 `--save-summary` 时只在终端输出汇总。汇总文件不会覆盖同名文件。已过滤的汇总只能按原模式重绘，完整数组可重新过滤。汇总仍含个人习惯，请勿提交到 Git、上传到公开知识库或放入分享包。
+
+## 选择展示内容
+
+| `--money` | 输出内容 |
+| --- | --- |
+| `relative`（默认） | 显示消费占比、天数和餐次，隐藏钱数 |
+| `percent` | 只显示比例及必要的类别和时间标签，隐藏天数、笔数和餐次 |
+| `none` | 只讲用餐习惯和刷卡频率，隐藏支出和支出排名 |
+| `full` | 明确选择后展示金额与均价，保存的完整汇总含金额 |
+
+## 怎样读图
+
+`01.png` 至 `09.png` 使用最后一年的记录，`grid.png` 为九宫格。跨年时另有 `years.png`，比较早餐占比和午晚餐分别在 12 点、18 点前开始的比例。满足样本和日期条件时还会生成 `autumn.png`，比较每年 9 月 1 日到 12 月 30 日的饭点构成。
+
+<p align="center">
+  <img width="31%" src="assets/demo/06.png" alt="按月汇总的打卡日历，格子不对应具体日期">
+  <img width="31%" src="assets/demo/07.png" alt="各小时开餐比例与半小时高峰">
+  <img width="31%" src="assets/demo/years.png" alt="各年早餐占比与午晚餐开饭时间对照">
+</p>
+
+- 同一天从首笔起 45 分钟内合并为一餐。午餐为 10–14 时，晚餐为 16–20 时，含起点、不含终点。
+- 只统计支持的食堂。食品类别从窗口名称推测，同餐可以有多个类别。未知窗口、校外餐饮或未刷卡的饭不在相应统计里。
+- 首个记录月份不代表入学月份。月历的亮格数表示当月有记录的天数，不还原逐日轨迹。跨年优先核对各年的覆盖范围。
+
+## 在 Codex 或 GPT 中使用
+
+本仓库本身就是一个 [Codex Skill](SKILL.md)。将仓库目录以 `thu-dining-yearbook` 为名放到 `~/.codex/skills/` 下并完成安装，重启 Codex 后可以这样调用。
+
+> 用 $thu-dining-yearbook 给我做一套食堂年鉴。比较最近两年，保留天数和餐次，只展示消费占比。
+
+本地版使用[九图排版规范](references/local-album.md)。希望制作 AI 插画、祝福卡和长图时，可选择原有的 [GPT 插画流程](references/album.md)。自定义 GPT 的指令和知识文件分别为 [GPT指令.txt](GPT指令.txt) 和 [GPT知识.md](GPT知识.md)。仅向模型提供经本人同意、当前页面必需的去标识汇总。不要发送凭据、原始流水或登录截图。
+
+## 开发与验证
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+测试使用模拟登录页、虚构交易和内存工作簿，检查登录跳转、导出、单页完整性、隐私过滤和成图尺寸。真实校方页面变化仍可能影响登录和导出。
+
+## 署名与许可
+
+本项目源自 [Kiwi-2025/thu-dining-yearbook](https://github.com/Kiwi-2025/thu-dining-yearbook)。本人交易查询和响应处理参考 [leverimmy/THU-Annual-Eat](https://github.com/leverimmy/THU-Annual-Eat/blob/613ff23/main.py)，感谢 leverimmy、Ze-en Xiong、原创意作者 Rose-max111 和其他贡献者。本次改动加入临时浏览器认证、Excel 读取、本地海报排版与模拟预览，并修正同期支出占比。
+
+沿用 [CC BY-NC-SA 4.0](LICENSE)。非商业再分发请保留署名、来源、改动和相同许可。许可不授予访问他人数据或使用学校商标的权利。
