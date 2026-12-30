@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 from itertools import combinations, groupby
 from statistics import median
 from datetime import date
+import habits
 import re
 
 # Never copy free-text merchant fields into persistent files.
@@ -63,12 +64,13 @@ def detail(items, meals, end, kinds):
     return dict(halls=rank(places),stalls=top[:8],windows=len(top),pairs=[[*k,n] for k,n in pairs.most_common(5)],
                 month=month,week=week,hours=hours,peak=[half.index(max(half)),max(half)],hist=hist,
                 med2=int(median(costs)*2),streak=streak,dayhist=[sum(v==i for v in day.values()) for i in (1,2)]+[sum(v>=3 for v in day.values())],
-                autumn=autumn,groups=groups)
+                autumn=autumn,groups=groups,habits=habits.aggregate(items,meals,kinds))
 
 
 def check(r,halls,require):
     d=r['detail']
-    require(type(d) is dict and set(d)==set('halls stalls windows pairs month week hours peak hist med2 streak dayhist autumn groups'.split()))
+    keys=set('halls stalls windows pairs month week hours peak hist med2 streak dayhist autumn groups'.split())
+    require(type(d) is dict and set(d) in (keys,keys|{'habits'}))
     def vec(x,n):
         require(type(x) is list and len(x)==n and all(type(v) is int and 0<=v<=200000000 for v in x))
     for k,n in [('hist',7),('hours',24),('dayhist',3),('peak',2),('groups',2)]:
@@ -92,3 +94,5 @@ def check(r,halls,require):
             require(all(v>0 for v in line[n:]))
     require(sum(a[2] for a in d['halls'])==r['cents'] and sum(a[1] for a in d['halls'])==r['tx'])
 
+    if 'habits' in d:
+        habits.check(d,r,halls,r['foods'],require)

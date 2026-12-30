@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from bonuses import ratio, PERIODS, FOOD_GROUPS
+import habits
 from portal import Stop
 
 # Public, composable operands. Tuple: projection key, category, denominator,
@@ -70,8 +71,86 @@ def read_queries(path):
     return spec
 
 
+MONTH_FIELDS={
+    'meal_period':('餐段','当月记录餐次',PERIODS,True),
+    'weekday':('星期餐次','当月记录餐次',WEEK,True),
+    'hall_visits':('食堂笔数','当月食堂刷卡笔数','halls',True),
+    'day_pattern':('每天餐次','当月有食堂记录的天数',habits.DAY_PATTERN,True),
+    'breakfast_days':('有早餐记录的天数','当月有食堂记录的天数',None,False),
+    'food':('窗口品类','当月全部午晚餐','foods',False),
+    'meal_time':('开饭时刻','当月该餐段餐次','half',True),
+}
+
+
+def time_label(keys):
+    """Merge adjacent half-hour bins into human-readable ranges."""
+    slots=sorted(habits.HALF.index(k) for k in keys)
+    runs=[]
+    for n in slots:
+        if runs and n==runs[-1][-1]+1:
+            runs[-1].append(n)
+        else:
+            runs.append([n])
+    def end(n):
+        return f'{n//2:02d}:{(30*(n%2)+29):02d}'
+    return '＋'.join(f'{habits.HALF[r[0]]}–{end(r[-1])}' for r in runs)
+
+
+def monthly_operand(view, expression):
+    from yearbook import HALLS,KINDS
+    require(type(expression) is dict and {'year','month','metric'}<=set(expression)<=
+            {'year','month','metric','keys','period'},'月度操作数格式不支持。')
+    year,month,metric=expression['year'],expression['month'],expression['metric']
+    require(type(year) is int and type(month) is int and 1<=month<=12 and
+            type(metric) is str and metric in MONTH_FIELDS,'月度年份、月份或指标无效。')
+    matches=[r for r in view['各年'] if r.get('year')==year]
+    require(len(matches)==1,'缺少指定年份。')
+    row=matches[0]
+    end=date.fromisoformat(row['until'])
+    require(end.year==year and type(row['first']) is int and row['first']<=month<=end.month and
+            (month!=end.month or end.day==monthrange(year,month)[1]),'月份未覆盖或尚未结束。')
+    profile=row.get('月度生活习惯')
+    require(type(profile) is list and len(profile)==12 and type(profile[month-1]) is dict,
+            '缺少有效月份的数据；旧摘要不能回推年内习惯。')
+    data=profile[month-1]
+    require(data.get('month')==month and metric in data,'月度指标分母样本不足或缺失。')
+    category,denom,labels,additive=MONTH_FIELDS[metric]
+    keys=expression.get('keys',[])
+    require(type(keys) is list and all(type(k) is str for k in keys) and
+            len(set(keys))==len(keys),'分组键无效或重复。')
+    vals=data[metric]
+    if metric=='meal_time':
+        p=expression.get('period')
+        require(type(p) is str and p in PERIODS and isinstance(vals,dict) and p in vals,
+                '所选餐段的月度开饭样本不足。')
+        vals=vals[p];category=p+'时段'
+        denom='当月'+p+'餐次'
+        allowed=tuple(k for i,k in enumerate(habits.HALF) if habits.period(i//2)==PERIODS.index(p))
+    else:
+        require('period' not in expression,'只有开饭时刻指标可以选择餐段。')
+        allowed=HALLS if labels=='halls' else tuple(KINDS) if labels=='foods' else labels
+    if labels is None:
+        require(not keys,'该指标不需要分组键。')
+        values=[vals];suffix=''
+    else:
+        require(1<=len(keys)<=len(allowed) and set(keys)<=set(allowed),'分组键无效。')
+        require(additive or len(keys)==1,'重叠品类不能加总。')
+        require(len(keys)<len(allowed),'全部类别合计没有新信息。')
+        require(type(vals) is dict,'月度分组格式无效。')
+        values=[vals.get(k,0 if labels=='halls' else None) for k in keys]
+        suffix='·'+(time_label(keys) if metric=='meal_time' else '＋'.join(keys))
+    require(all(ratio(v) for v in values),'比例缺失或不合法。')
+    tolerance=.05*len(values)
+    require(sum(values)<=100+tolerance+1e-9,'比例加总不可超过100%。')
+    val=round(min(sum(values),100),1)
+    return {'label':f'{year}年{month}月 {category}{suffix}',
+            'percent':val,'denominator':denom},('monthly',),tolerance,metric
+
+
 def operand(view, expression):
     from yearbook import HALLS, KINDS
+    if isinstance(expression,dict) and 'month' in expression:
+        return monthly_operand(view,expression)
 
     require(type(expression) is dict and set(expression) in
             ({'year','metric'},{'year','metric','keys'}), '操作数格式不支持。')
@@ -133,12 +212,89 @@ def operand(view, expression):
     return {'label':label,'percent':value,'denominator':denom},coverage,error,metric
 
 
+def time_key(expr):
+    return (expr['year'],expr.get('month',0))
+
+
+def same_measure(a,b):
+    return a['metric']==b['metric'] and set(a.get('keys',[]))==set(b.get('keys',[])) and a.get('period')==b.get('period')
+
+
+def series_card(view,q,id,used):
+    require(set(q) in ({'series','relation'},{'series','relation','min_gap_pp'}),'趋势假设格式不支持。')
+    exprs=q['series'];relation=q['relation'];gap=q.get('min_gap_pp',5)
+    require(type(exprs) is list and 3<=len(exprs)<=12,'趋势至少需要3点、最多12点。')
+    require(type(relation) is str and relation in ('increasing','decreasing','endpoint_up','endpoint_down','peak','trough','stable'),
+            '趋势关系不支持。')
+    require(type(gap) in (int,float) and 3<=gap<=100,'差异门槛须在3–100个百分点之间。')
+    data=[operand(view,e) for e in exprs]
+    require(all(same_measure(exprs[0],e) for e in exprs),'趋势必须是同一指标和分组。')
+    require(all(x[1]==data[0][1] for x in data),'时间窗口径不一致。')
+    times=[time_key(e) for e in exprs]
+    require(times==sorted(set(times)),'趋势的时间须递增、不重复。')
+    monthly=data[0][1]==('monthly',)
+    if monthly:
+        ordinal=[y*12+m for y,m in times]
+        step=12 if len({m for _,m in times})==1 else 1
+        contiguous=all(b-a==step for a,b in zip(ordinal,ordinal[1:]))
+        unit='逐年同期' if step==12 else '逐月'
+    else:
+        require(all(m==0 for _,m in times),'年度趋势不能混入月度值。')
+        contiguous=all(b[0]-a[0]==1 for a,b in zip(times,times[1:]))
+        unit='逐年'
+    if relation in ('increasing','decreasing','peak','trough','stable'):
+        require(contiguous,'连续趋势须包含所有相邻月份/年份；缺数据只能说首尾差异。')
+    values=[v[0]['percent'] for v in data]
+    tolerances=[x[2] for x in data]
+    delta=values[-1]-values[0]
+    margin=tolerances[0]+tolerances[-1]
+    robust_up=all(b-a>ea+eb for a,b,ea,eb in zip(values,values[1:],tolerances,tolerances[1:]))
+    robust_down=all(a-b>ea+eb for a,b,ea,eb in zip(values,values[1:],tolerances,tolerances[1:]))
+    if relation in ('increasing','endpoint_up'):
+        passed=delta>=gap+margin and (relation=='endpoint_up' or robust_up)
+        subtitle=(unit+'升高。') if relation=='increasing' else '首尾占比升高。'
+        effect=delta
+    elif relation in ('decreasing','endpoint_down'):
+        passed=-delta>=gap+margin and (relation=='endpoint_down' or robust_down)
+        subtitle=(unit+'降低。') if relation=='decreasing' else '首尾占比降低。'
+        effect=-delta
+    elif relation in ('peak','trough'):
+        sign=1 if relation=='peak' else -1
+        signed=[sign*v for v in values];j=signed.index(max(signed))
+        left=signed[j]-signed[0];right=signed[j]-signed[-1]
+        passed=0<j<len(values)-1 and signed.count(signed[j])==1 and left>=gap+tolerances[j]+tolerances[0] and right>=gap+tolerances[j]+tolerances[-1]
+        subtitle='中途走高又回落。' if sign==1 else '中途走低又回升。'
+        effect=min(left,right)
+    else:
+        require(gap<=10,'稳定性容差不得超过10个百分点。')
+        spread=max(values)-min(values);passed=spread+2*max(tolerances)<=gap
+        subtitle='变化一直不大。';effect=max(0,gap-spread)
+    display=[]
+    for (y,m),(v,*_) in zip(times,data):
+        display.append(dict(v,label=(f'{m}月' if times[0][0]==times[-1][0] else f'{y}-{m:02d}') if m else str(y)))
+    if not passed:
+        return None,{'id':id,'status':'rejected','reason':'数据不支持该趋势、方向或门槛','values':display}
+    signature=tuple(sorted(x[0]['label'] for x in data))
+    require(signature not in used,'同一时间序列已验证。')
+    used.add(signature)
+    title=data[0][0]['label'].split(' ',1)[-1]+'占比，'
+    note='逐点分母：'+display[0]['denominator']+' · '+('按有记录月份' if monthly else '记录范围一致')+' · 不代表因果'
+    card=dict(id=id,topic='自主发现',score=round(effect,1),years=f'{times[0][0]}–{times[-1][0]}' if times[0][0]!=times[-1][0] else str(times[0][0]),
+              title=title,subtitle=subtitle,note=note,values=display,series=True)
+    return card,{'id':id,'status':'accepted','values':display,'relation':relation,'effect_pp':round(effect,1)}
+
+
 def evaluate(view, queries):
     """Return cards and a rejection report. Unsupported/false claims never render."""
     cards=[]; checks=[]; used=set()
     for i,q in enumerate(queries,1):
         id=f'hypothesis-{i:02d}'
         try:
+            if isinstance(q,dict) and 'series' in q:
+                card,check=series_card(view,q,id,used)
+                checks.append(check)
+                if card is not None:cards.append(card)
+                continue
             require(type(q) is dict and set(q) in
                     ({'left','right','relation'},{'left','right','relation','min_gap_pp'}),
                     '假设仅接受左右操作数、比较关系和差异门槛。')
@@ -149,9 +305,12 @@ def evaluate(view, queries):
             left,lc,le,lm=operand(view,q['left'])
             right,rc,re,rm=operand(view,q['right'])
             require(lc==rc,'比较时间窗不一致；请选共同覆盖范围或同期指标。')
+            if lc==('monthly',):
+                require(q['left']['year']==q['right']['year'] or q['left']['month']==q['right']['month'],
+                        '跨年月份对照需使用同一日历月。')
             require(left['label']!=right['label'],'不能将同一操作数与自身比较。')
             # Refuse a pure share-sum-vs-component tautology from the same field.
-            if q['left']['year']==q['right']['year'] and lm==rm:
+            if time_key(q['left'])==time_key(q['right']) and lm==rm and q['left'].get('period')==q['right'].get('period'):
                 a,b=set(q['left'].get('keys',[])),set(q['right'].get('keys',[]))
                 require(not (a<=b or b<=a),'同指标集合包含关系是必然差异，不是新发现。')
             delta=round(left['percent']-right['percent'],1)
@@ -165,18 +324,19 @@ def evaluate(view, queries):
             used.add(signature)
             years=sorted({q['left']['year'],q['right']['year']})
             span=str(years[0]) if len(years)==1 else f'{years[0]}–{years[-1]}'
-            shared=lm==rm and set(q['left'].get('keys',[]))==set(q['right'].get('keys',[]))
-            if shared and len(years)==2:
-                later_higher=(delta>0)==(q['left']['year']>q['right']['year'])
-                subtitle='后一年占比更高。' if later_higher else '后一年占比更低。'
-                display=[left,right] if q['left']['year']<q['right']['year'] else [right,left]
+            shared=same_measure(q['left'],q['right'])
+            if shared and time_key(q['left'])!=time_key(q['right']):
+                later_higher=(delta>0)==(time_key(q['left'])>time_key(q['right']))
+                label='后一个月' if lc==('monthly',) and len(years)==1 else '后一年'
+                subtitle=label+('占比更高。' if later_higher else '占比更低。')
+                display=[left,right] if time_key(q['left'])<time_key(q['right']) else [right,left]
             else:
                 subtitle='第一项占比更高。' if delta>0 else '第二项占比更高。'
                 display=[left,right]
             card=dict(id=id,topic='自主发现',score=abs(delta),years=span,
-                      title=FIELDS[lm][1]+'的对照，' if lm==rm else '两个指标的对照，',
+                      title=(MONTH_FIELDS[lm][0] if lc==('monthly',) else FIELDS[lm][1])+'的对照，' if lm==rm else '两个指标的对照，',
                       subtitle=subtitle,
-                      note=('共同同期' if lc==('同期',) else f'记录范围：{lc[0]}月至{lc[1]}')+
+                      note=('共同同期' if lc==('同期',) else '按对应已记录月份' if lc==('monthly',) else f'记录范围：{lc[0]}月至{lc[1]}')+
                             ' · 描述性比较，不代表因果或显著性',
                       values=display)
             cards.append(card)
@@ -217,5 +377,41 @@ def snapshot(view):
             if eligible:
                 metrics[metric]={'label':category,'denominator':denom,'percent_by_key':eligible,
                                  'can_sum':additive,'coverage':coverage}
-        result.append({'year':year,'metrics':metrics})
+        monthly=[]
+        for month in range(1,13):
+            measures={}
+            for metric,(category,denom,labels,additive) in MONTH_FIELDS.items():
+                base=dict(year=year,month=month,metric=metric)
+                if labels is None:
+                    try:
+                        val,_,_,_=monthly_operand(view,base)
+                        measures[metric]={'denominator':val['denominator'],'percent':val['percent']}
+                    except (Invalid,KeyError,TypeError,ValueError,IndexError,AttributeError):
+                        pass
+                elif metric=='meal_time':
+                    periods={}
+                    for p in PERIODS:
+                        values={}
+                        for i,k in enumerate(habits.HALF):
+                            if habits.period(i//2)!=PERIODS.index(p):continue
+                            try:
+                                val,_,_,_=monthly_operand(view,dict(base,period=p,keys=[k]))
+                                values[k]=val['percent']
+                            except (Invalid,KeyError,TypeError,ValueError,IndexError,AttributeError):
+                                pass
+                        if values:
+                            periods[p]={'denominator':'当月'+p+'餐次','percent_by_key':values,'can_sum':True}
+                    if periods:measures[metric]=periods
+                else:
+                    keys=HALLS if labels=='halls' else tuple(KINDS) if labels=='foods' else labels
+                    values={}
+                    for k in keys:
+                        try:
+                            val,_,_,_=monthly_operand(view,dict(base,keys=[k]))
+                            values[k]=val['percent']
+                        except (Invalid,KeyError,TypeError,ValueError,IndexError,AttributeError):
+                            pass
+                    if values:measures[metric]={'denominator':denom,'percent_by_key':values,'can_sum':additive}
+            if measures:monthly.append({'month':month,'metrics':measures})
+        result.append({'year':year,'metrics':metrics,'monthly':monthly})
     return result

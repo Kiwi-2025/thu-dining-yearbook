@@ -45,6 +45,9 @@ def present(data,mode='relative'):
                 午餐十二点前占比=pct(sum(hours[10:12]),periods[1]),
                 晚餐十八点前占比=pct(sum(hours[16:18]),periods[3]),
                 午餐样本充足=periods[1]>=20,晚餐样本充足=periods[3]>=20)
+            if 'habits' in d:
+                from habits import project
+                row['月度生活习惯']=project(d['habits'],r['first'],r['until'])
             from calendar import monthrange
             from datetime import date
             end=date.fromisoformat(r['until'])

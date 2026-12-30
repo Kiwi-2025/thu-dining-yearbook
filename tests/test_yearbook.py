@@ -240,6 +240,44 @@ class ProjectionTest(unittest.TestCase):
         view['各年'][0]['until']='2024-11-30'
         self.assertEqual(hypotheses.evaluate(view,probes[:1])[0],[])
 
+    def test_monthly_heuristic_series(self):
+        view=privacy.present(self.data,'percent')
+        self.assertEqual(view['图集清单']['收尾'],['AI最想和你说的话（文字）'])
+        self.assertNotIn('祝福卡',view['图集清单']['历年'])
+        query={'series':[dict(year=2025,month=m,metric='breakfast_days') for m in (5,6,7)],
+               'relation':'decreasing','min_gap_pp':10}
+        hall={'series':[dict(year=2025,month=m,metric='hall_visits',keys=['紫荆园']) for m in (5,6,7)],
+              'relation':'increasing','min_gap_pp':10}
+        def early(year,month):
+            return dict(year=year,month=month,metric='meal_time',period='晚餐',
+                        keys=['16:00','16:30','17:00','17:30'])
+        dinner={'left':early(2025,4),'right':early(2024,4),'relation':'gt','min_gap_pp':15}
+        false={'series':[early(2025,m) for m in (5,6,7)],'relation':'increasing','min_gap_pp':5}
+        skipped={'series':[dict(year=2025,month=m,metric='breakfast_days') for m in (3,5,7)],
+                 'relation':'decreasing','min_gap_pp':3}
+        cards,checks=hypotheses.evaluate(view,[query,hall,dinner,false,skipped])
+        self.assertEqual([r['status'] for r in checks],['accepted']*3+['rejected']*2)
+        self.assertEqual([v['percent'] for v in checks[0]['values']],[37.9,29.6,23.1])
+        self.assertEqual([v['percent'] for v in checks[1]['values']],[28.6,38.9,44.4])
+        self.assertEqual([v['percent'] for v in checks[2]['values']],[65.2,42.3])
+        self.assertEqual(len(cards),3)
+        self.assertIn('逐月',next(c for c in cards if c['id']=='hypothesis-01')['subtitle'])
+        snap=hypotheses.snapshot(view)
+        self.assertTrue(snap[1]['monthly'])
+        self.assertNotIn('breakfast_days',snap[1]['monthly'][0]['metrics'].get('meal_time',{}))
+        raw=json.dumps(snap,ensure_ascii=False)
+        for marker in ('cents','txamt','mername','dayhist','breakfast_days_count','每餐元'):
+            self.assertNotIn(marker,raw)
+        # Legacy summary remains valid, but cannot fabricate missing months.
+        from copy import deepcopy
+        old=deepcopy(self.data)
+        for r in old:r['detail'].pop('habits')
+        yearbook.validate(old)
+        self.assertEqual(hypotheses.evaluate(privacy.present(old,'relative'),[query])[0],[])
+        broken=deepcopy(self.data)
+        broken[0]['detail']['habits'][0]['half'][0]+=1
+        with self.assertRaises(portal.Stop):yearbook.validate(broken)
+
 class BrowserTest(unittest.TestCase):
     def test_auth_and_export_using_intercepted_pages(self):
         # The browser never reaches a server. Simulate a user completing SSO after autofill.

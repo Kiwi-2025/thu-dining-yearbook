@@ -455,15 +455,30 @@ def bonus_card(candidate, index, demo):
     body=heading(candidate['title'],candidate['subtitle'], MILK,LIME,icons.get(candidate['topic']))
     body+=band('从真实记录找到的额外观察' if not demo else '虚构记录中的额外观察',
                color=LIME,fg=INK)
-    for i, item in enumerate(candidate['values']):
-        y=600+i*(190 if 'denominator' in item else 153)
-        value=item['percent']
-        body+=text(64,y,item['label'],38,MILK,width=650)
-        body+=text(1016,y,percent(value),46,LIME,'end',250)
-        body+=rect(64,y+34,952,37,'#60477a',18)
-        body+=rect(64,y+34,952*value/100,37,LIME if i%2==0 else ORANGE,18)
-        if 'denominator' in item:
-            body+=text(64,y+113,'分母：'+item['denominator'],30,LILAC,width=950)
+    if candidate.get('series'):
+        # Full verified series: equal-width columns, fixed 0–100% scale.
+        vals=candidate['values']
+        step=952/len(vals);bottom=1020;height=390
+        body+=rect(64,bottom,952,3,MILK)
+        body+=text(64,570,'各时间点占比 · 同一比例尺度',32,LILAC)
+        for i,item in enumerate(vals):
+            x=64+step*(i+.5);value=item['percent'];h=height*value/100
+            body+=rect(x-step*.26,bottom-height,step*.52,height,'#60477a',10)
+            if value:
+                body+=rect(x-step*.26,bottom-h,step*.52,h,LIME if i%2==0 else ORANGE,8)
+            body+=text(x,bottom-h-15,percent(value),34,MILK,'middle',step-4)
+            body+=text(x,bottom+53,item['label'],29,MILK,'middle',step-4)
+        body+=text(64,1150,'每个时间点分母：'+vals[0]['denominator'],32,LILAC,width=952)
+    else:
+        for i, item in enumerate(candidate['values']):
+            y=600+i*(190 if 'denominator' in item else 153)
+            value=item['percent']
+            body+=text(64,y,item['label'],38,MILK,width=650)
+            body+=text(1016,y,percent(value),46,LIME,'end',250)
+            body+=rect(64,y+34,952,37,'#60477a',18)
+            body+=rect(64,y+34,952*value/100,37,LIME if i%2==0 else ORANGE,18)
+            if 'denominator' in item:
+                body+=text(64,y+113,'分母：'+item['denominator'],30,LILAC,width=950)
     if len(candidate['values'])==2:
         a,b=(v['percent'] for v in candidate['values'])
         body+=stats([(f'{abs(a-b):.1f}', '两项占比相差 · 百分点')],y=955,height=190,bg=LILAC)

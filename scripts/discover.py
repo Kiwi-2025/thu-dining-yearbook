@@ -149,19 +149,19 @@ def report(data):
     topics=changes(data)+rhythm(data)
     annual=['年度开饭记录','食堂榜','窗口榜','同餐搭配','月消费','打卡日历','开饭时刻','一周七天','结账单',
             '年度饭卡','九宫格','年度长图']
-    timeline=['跨年总览','同期分析','祝福卡']+[str(r['year'])+'年食堂变化' for r in data]
+    timeline=['跨年总览','同期分析']+[str(r['year'])+'年食堂变化' for r in data]
     taste=['口味热力图','粉面与麻辣','冷饮搭配','早餐偏好','口味长图']
     motion=['逐年食堂变化','逐年口味变化'] if len(data)>1 else []
     if len(data)==1:
-        timeline=['年度总览','分月对照','祝福卡',str(d['year'])+'年食堂占比']
+        timeline=['年度总览','分月对照',str(d['year'])+'年食堂占比']
     if 'detail' not in d:
         annual=['年度开饭记录','年度饭卡']
     if not all('detail' in r for r in data):
-        timeline=timeline[:1]+['祝福卡']
+        timeline=timeline[:1]
         taste.remove('粉面与麻辣')
         motion=[m for m in motion if '食堂' not in m]
     return {'范围':[data[0]['year'],d['year']],'金额单位':'分，标注元的除外','总览':totals,
-        '图集清单':{'年度':annual,'历年':timeline,'口味':taste,'收尾':['综合纪念卡'],'动画':motion},
+        '图集清单':{'年度':annual,'历年':timeline,'口味':taste,'收尾':['AI最想和你说的话（文字）'],'动画':motion},
         '缺详细分组年份':[r['year'] for r in data if 'detail' not in r],
         '满足秋季同期条件':comparable(data),'规律候选':topics,'分主题发现':explore(data),
         '各年':[record(r) for r in data]}
