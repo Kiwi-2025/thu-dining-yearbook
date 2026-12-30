@@ -1,0 +1,6 @@
+[
+  {"series":[{"year":2025,"month":5,"metric":"breakfast_days"},{"year":2025,"month":6,"metric":"breakfast_days"},{"year":2025,"month":7,"metric":"breakfast_days"}],"relation":"decreasing","min_gap_pp":10},
+  {"series":[{"year":2025,"month":5,"metric":"hall_visits","keys":["紫荆园"]},{"year":2025,"month":6,"metric":"hall_visits","keys":["紫荆园"]},{"year":2025,"month":7,"metric":"hall_visits","keys":["紫荆园"]}],"relation":"increasing","min_gap_pp":10},
+  {"left":{"year":2025,"month":4,"metric":"meal_time","period":"晚餐","keys":["16:00","16:30","17:00","17:30"]},"right":{"year":2024,"month":4,"metric":"meal_time","period":"晚餐","keys":["16:00","16:30","17:00","17:30"]},"relation":"gt","min_gap_pp":15},
+  {"series":[{"year":2025,"month":5,"metric":"meal_time","period":"晚餐","keys":["16:00","16:30","17:00","17:30"]},{"year":2025,"month":6,"metric":"meal_time","period":"晚餐","keys":["16:00","16:30","17:00","17:30"]},{"year":2025,"month":7,"metric":"meal_time","period":"晚餐","keys":["16:00","16:30","17:00","17:30"]}],"relation":"increasing","min_gap_pp":5}
+]
