@@ -1,6 +1,7 @@
 # 清华食堂年鉴
 
 哪家食堂去得最勤？午饭常在十二点前还是十二点后？用本人的清华校园卡记录，在电脑上生成 **九张年度海报、一张九宫格和跨年对比图**。默认隐藏金额。支持浏览器认证、官网 Excel 和本地汇总，无需图片 API 或模型密钥。
+推荐使用GPT或者其他可以生图的模型。
 
 <p align="center">
   <a href="assets/demo/grid.png"><img width="720" src="assets/demo/grid.png" alt="虚构数据生成的九张食堂年鉴海报，依次是封面、食堂榜、窗口偏好、同餐组合、月份、日历、开饭时刻、星期分布和年度小票"></a>
@@ -100,6 +101,6 @@ python -m unittest discover -s tests -v
 
 ## 署名与许可
 
-本项目源自 [Kiwi-2025/thu-dining-yearbook](https://github.com/Kiwi-2025/thu-dining-yearbook)。本人交易查询和响应处理参考 [leverimmy/THU-Annual-Eat](https://github.com/leverimmy/THU-Annual-Eat/blob/613ff23/main.py)，感谢 leverimmy、Ze-en Xiong、原创意作者 Rose-max111 和其他贡献者。本次改动加入临时浏览器认证、Excel 读取、本地海报排版与模拟预览，并修正同期支出占比。
+本人交易查询和响应处理参考 [leverimmy/THU-Annual-Eat](https://github.com/leverimmy/THU-Annual-Eat/blob/613ff23/main.py)，感谢 leverimmy、Ze-en Xiong、原创意作者 Rose-max111 和其他贡献者。本次改动加入临时浏览器认证、Excel 读取、本地海报排版与模拟预览，并修正同期支出占比。
 
 沿用 [CC BY-NC-SA 4.0](LICENSE)。非商业再分发请保留署名、来源、改动和相同许可。许可不授予访问他人数据或使用学校商标的权利。
