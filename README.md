@@ -23,6 +23,25 @@ python scripts/yearbook.py --demo --posters ../demo-album
 
 打开 `../demo-album/grid.png` 查看排版。所有图片为 **1080 × 1440 PNG**。海报用本地浏览器排版，页面禁用网络和脚本。程序也可以使用已安装的 Chrome。Linux 如果显示方框，请安装简体中文字体，如 Noto Sans CJK SC。
 
+## 年度彩蛋：发现意料之外的规律
+
+基础九图不变。添加 `--extras 3` 后，脚本从经过隐私过滤的统计中选择最多三条不同主题、有足够样本且达到差异门槛的观察，额外输出 `extra-01.png` 等。可能只有一两张，也可能没有，不为了凑满而生成图。彩蛋不进入原九宫格。
+
+```sh
+python scripts/yearbook.py --demo --extras 3 --posters ../demo-with-extras
+```
+
+候选包括同餐搭配的两个条件方向、食堂支出与刷卡份额差异、不同月份的支出和餐次高峰、可比秋季的餐段/口味变化，以及完整年度的品类变化。以实际证据为准，不推断物价、健康或私人行踪。彩蛋统一展示百分比；none 不生成支出类彩蛋。
+
+**让 Agent 自己选择**：经本人同意查看筛选后的候选后，可在一次取数时加 `--insights`，并在许可保留汇总时加 `--save-summary`。以下用虚构数据示范：
+
+```sh
+python scripts/yearbook.py --demo --insights --save-summary ../demo-summary.json
+python scripts/yearbook.py --local ../demo-summary.json --extra-id pair-directions --extra-id autumn-shift --posters ../chosen-album
+```
+
+`--extra-id` 只接受本次候选中的编号，最多三个，不允许 Agent 自行填入未经验证的数字或文字。也可使用 `--extras 3 --insights --posters 新目录` 在一次取数时自动选图并输出候选及已选编号；不希望向模型展示任何统计时不要用 `--insights`，直接本地自动选图即可。不要为补做彩蛋重复登录取数。已过滤摘要只能按原隐私模式重绘；保存的 Demo 摘要在重绘时仍显示模拟标识。GPT 插画版可以在获准的汇总范围内自行提出其它有据可查的彩蛋，并实际用原生生图工具完成。
+
 ## 用自己的数据
 
 每次只选一种来源。输出目录必须是新目录。请将个人文件放在仓库外的私有、非同步位置。

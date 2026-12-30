@@ -27,7 +27,9 @@ def present(data,mode='relative'):
             识别覆盖率=pct(r['known'],r['main']),同园香锅配冷饮率=pct(r['paired'],r['hot']),
             烤烙早餐占比=pct(r['bread'],r['morning']),早餐占比=pct(r['morning'],m),
             冷饮中同餐香锅率=pct(r['paired'],r['cold']),午晚餐样本充足=r['main']>=30,
-            香锅样本充足=r['hot']>=10,早餐样本充足=r['morning']>=15)
+            香锅样本充足=r['hot']>=10,早餐样本充足=r['morning']>=15,
+            冷饮样本充足=r['cold']>=10,搭配样本充足=r['paired']>=3,年度样本充足=m>=30,
+            品类样本标志={k:n>=10 for k,n in r['foods'].items()})
         if not strict:
             row.update({k:r[k] for k in ('days','meals','tx','main','known','foods','hot','hot_days','cold','paired','bread','morning')})
         d=r.get('detail')
@@ -60,6 +62,7 @@ def present(data,mode='relative'):
                 a=d['autumn'];main=a[1][0]+a[3][0]
                 row['同期餐段占比']=[pct(n,sum(t for t,c in a)) for n,c in a]
                 row['同期麻辣粉面占比']=[pct(n,main) for n in d['groups']]
+                row['同期午晚餐样本充足']=main>=30
                 if not strict:row['同期餐段次数']=[n for n,c in a]
                 if spending:
                     autumn_total = sum(cost for _, cost in a)

@@ -36,11 +36,11 @@ def percent(v):
     return '—' if v is None else f'{v:.1f}%'
 
 
-def frame(n, year, title, body, note, end, demo, background=None):
+def frame(n, year, title, body, note, end, demo, background=None, sequence=None):
     bg = background or BG[n - 1]
     fg = MILK if bg in (INK, PURPLE) else INK
     accent = LIME if fg == MILK else PURPLE
-    seq = f'{n:02d} / 09' if n else '对比'
+    seq = sequence or (f'{n:02d} / 09' if n else '对比')
     header = '清华食堂年鉴' + (' · 模拟' if demo else '')
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1440">'
@@ -448,7 +448,29 @@ def comparison(rows, demo, autumn=False):
     )
 
 
-def render(view, target, demo=False, full_data=None):
+def bonus_card(candidate, index, demo):
+    """Use the same type system and a fixed 0–100% axis for all evidence."""
+    icons={'搭配':tea(884,280,.78),'饭点':clock(884,280,.90,11,30),
+           '食堂':shop(),'月度':calendar_icon(),'口味':pot(884,280,.8)}
+    body=heading(candidate['title'],candidate['subtitle'], MILK,LIME,icons.get(candidate['topic']))
+    body+=band('从真实记录找到的额外观察' if not demo else '虚构记录中的额外观察',
+               color=LIME,fg=INK)
+    for i, item in enumerate(candidate['values']):
+        y=600+i*153
+        value=item['percent']
+        body+=text(64,y,item['label'],38,MILK,width=650)
+        body+=text(1016,y,percent(value),46,LIME,'end',250)
+        body+=rect(64,y+34,952,37,'#60477a',18)
+        body+=rect(64,y+34,952*value/100,37,LIME if i%2==0 else ORANGE,18)
+    if len(candidate['values'])==2:
+        a,b=(v['percent'] for v in candidate['values'])
+        body+=stats([(f'{abs(a-b):.1f}', '两项占比相差 · 百分点')],y=955,height=190,bg=LILAC)
+    body+=text(64,1225,'所有色条从 0% 到 100% · 按标注口径比较',31,LILAC)
+    return frame(0,candidate['years'],'年度彩蛋',body,candidate['note'],'额外发现',
+                 demo,INK,sequence=f'EX {index:02d}')
+
+
+def render(view, target, demo=False, full_data=None, bonuses=()):
     from playwright.sync_api import sync_playwright
     from privacy import present
 
@@ -497,6 +519,8 @@ def render(view, target, demo=False, full_data=None):
     pages = annual(rows[-1], mode, demo, amounts)
     documents = {f'{n:02d}.png': page for n, page in enumerate(pages, 1)}
     documents['grid.png'] = ''.join(pages)
+    for i, candidate in enumerate(bonuses,1):
+        documents[f'extra-{i:02d}.png'] = bonus_card(candidate,i,demo)
     if len(rows) > 1:
         documents['years.png'] = comparison(rows, demo)
         if view['满足秋季同期条件']:

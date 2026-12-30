@@ -124,12 +124,19 @@ def main():
     p.add_argument('--web-export', action='store_true', help='在线时改用官网 Excel 导出，可能缺少窗口名')
     p.add_argument('--posters', type=Path, help='将九张海报和预览输出到新目录')
     p.add_argument('--save-summary', type=Path, help='明确选择保存汇总，供离线重绘')
+    extras = p.add_mutually_exclusive_group()
+    extras.add_argument('--extras', type=int, choices=range(4), default=0,
+                        help='自动挑选最多 0 至 3 张有证据的年度彩蛋（默认 0）')
+    extras.add_argument('--extra-id', action='append', help='从 --insights 候选中选编号，可重复指定最多三项')
+    p.add_argument('--insights', action='store_true', help='明确允许在终端输出经隐私过滤的彩蛋候选及已选编号')
 
     from privacy import MODES, present
     p.add_argument('--money',choices=MODES,default='relative',help='relative 只显示消费占比，percent 仅比例，none 隐藏消费信息，full 明示金额')
     args = p.parse_args()
     if args.web_export and not args.online:
         raise Stop('--web-export 需要同时指定 --online。')
+    if (args.extras or args.extra_id) and not (args.posters or args.insights):
+        raise Stop('彩蛋需要 --posters 成图或 --insights 预览。')
     if args.local and args.save_summary:
         raise Stop('离线模式无需再保存汇总。')
     path=args.save_summary
@@ -139,8 +146,14 @@ def main():
         raise Stop('汇总文件和图片目录不能使用同一路径。')
     if args.posters and args.posters.exists():
         raise Stop('请指定尚不存在的海报目录。')
+    is_demo = args.demo
     if args.local:
         data=json.loads(args.local.read_text(encoding='utf-8-sig'))
+        if isinstance(data,dict) and set(data)=={'模拟数据','完整汇总'} and data['模拟数据'] is True:
+            data=data['完整汇总']
+            is_demo=True
+        elif isinstance(data,dict):
+            is_demo=data.get('模拟数据') is True
     elif args.xlsx:
         if len(args.xlsx)>4:
             raise Stop('一次只支持连续 1 至 4 年。')
@@ -151,20 +164,34 @@ def main():
     else:
         data=online(*args.online, web_export=args.web_export)
     if isinstance(data, dict):
-        if data.get('展示模式') != args.money or args.money=='full' or not args.posters:
-            raise Stop('已过滤汇总只能使用原展示模式和 --posters 重绘。')
+        if data.get('展示模式') != args.money or args.money=='full' or not (args.posters or args.insights):
+            raise Stop('已过滤汇总只能使用原展示模式和 --posters 重绘或 --insights 查看彩蛋。')
         view=data
     else:
         validate(data)
         view=present(data,args.money)
+    if is_demo:
+        view=dict(view, 模拟数据=True)
+    available, selected = [], []
+    if args.insights or args.extras or args.extra_id:
+        from bonuses import candidates, select
+        projected=present(data,'relative') if args.money=='full' else view
+        available=candidates(projected)
+        selected=select(available,args.extras,args.extra_id)
     if path:
+        saved = data if args.money=='full' else view
+        if is_demo and args.money=='full':
+            saved = {'模拟数据':True,'完整汇总':data}
         with os.fdopen(os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),'w',encoding='utf8') as f:
-            json.dump(data if args.money=="full" else view,f,ensure_ascii=False)
+            json.dump(saved,f,ensure_ascii=False)
     if args.posters:
         from posters import render
-        render(view, args.posters, demo=args.demo, full_data=data if args.money=='full' else None)
+        render(view, args.posters, demo=is_demo, full_data=data if args.money=='full' else None, bonuses=selected)
         print('海报已生成。', file=sys.stderr)
-    elif not path:
+    if args.insights:
+        print(json.dumps({'展示模式':args.money,'模拟数据':is_demo,'年度彩蛋候选':available,
+                          '已选彩蛋':[c['id'] for c in selected]},ensure_ascii=False))
+    elif not args.posters and not path:
         print(json.dumps(view,ensure_ascii=False))
 
 

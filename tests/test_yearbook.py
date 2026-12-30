@@ -3,6 +3,7 @@
 import base64
 import json
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,6 +18,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import demo
+import bonuses
 import portal
 import posters
 import privacy
@@ -144,6 +146,61 @@ class ProjectionTest(unittest.TestCase):
             yearbook.summarize([entry, entry], END)
 
 
+    def test_bonus_selection_and_privacy(self):
+        relative = bonuses.candidates(privacy.present(self.data, 'relative'))
+        ids = [c['id'] for c in relative]
+        self.assertIn('pair-directions', ids)
+        self.assertIn('autumn-shift', ids)
+        self.assertIn('hall-share-gap', ids)
+        selected = bonuses.select(relative, 3)
+        self.assertEqual(len(selected), 3)
+        self.assertEqual(len({c['topic'] for c in selected}), 3)
+        pair = next(c for c in relative if c['id'] == 'pair-directions')
+        self.assertEqual([x['percent'] for x in pair['values']], [55.7, 100.0])
+        self.assertEqual(bonuses.select(relative, ids=['autumn-shift'])[0]['id'], 'autumn-shift')
+        for bad in (['not-a-candidate'], ['autumn-shift','autumn-shift'], ids[:1]*4):
+            with self.assertRaises(portal.Stop):
+                bonuses.select(relative, ids=bad)
+        for mode in ('relative','percent','none'):
+            cards = bonuses.candidates(privacy.present(self.data, mode))
+            combined = json.dumps(cards, ensure_ascii=False) + ''.join(
+                posters.bonus_card(c,i,True) for i,c in enumerate(cards,1))
+            for marker in ('cents','每餐元','元','均价','txamt','mername','¥','<script'):
+                self.assertNotIn(marker, combined)
+            if mode == 'none':
+                self.assertNotIn('支出', combined)
+                self.assertNotIn('hall-share-gap', combined)
+        small = privacy.present([yearbook.summarize(
+            [dict(mername='紫荆园',txdate='2025-11-21 18:20:00',txamt=435)],END)],'percent')
+        self.assertEqual(bonuses.candidates(small), [])
+        self.assertEqual(bonuses.select([],3), [])
+
+    def test_bonus_cli_preview_saved_demo(self):
+        cli = [sys.executable, str(Path(yearbook.__file__))]
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'summary.json'
+            run=subprocess.run(cli+['--demo','--save-summary',str(path),'--insights','--extras','3'],
+                               check=True,capture_output=True,text=True)
+            preview=json.loads(run.stdout)
+            self.assertTrue(preview['模拟数据'])
+            self.assertEqual(len(preview['已选彩蛋']),3)
+            chosen=preview['已选彩蛋'][0]
+            replay=subprocess.run(cli+['--local',str(path),'--insights','--extra-id',chosen],
+                                  check=True,capture_output=True,text=True)
+            self.assertEqual(json.loads(replay.stdout)['已选彩蛋'],[chosen])
+            self.assertTrue(json.loads(replay.stdout)['模拟数据'])
+            self.assertEqual(preview['年度彩蛋候选'],json.loads(replay.stdout)['年度彩蛋候选'])
+            wrong=subprocess.run(cli+['--local',str(path),'--money','none','--insights'],
+                                 capture_output=True,text=True)
+            self.assertNotEqual(wrong.returncode,0)
+            self.assertEqual(wrong.stdout,'')
+            full=Path(tmp)/'full.json'
+            subprocess.run(cli+['--demo','--money','full','--save-summary',str(full)],check=True)
+            replay=subprocess.run(cli+['--local',str(full),'--money','relative','--insights'],
+                                  check=True,capture_output=True,text=True)
+            self.assertTrue(json.loads(replay.stdout)['模拟数据'])
+
+
 class BrowserTest(unittest.TestCase):
     def test_auth_and_export_using_intercepted_pages(self):
         # The browser never reaches a server. Simulate a user completing SSO after autofill.
@@ -191,3 +248,14 @@ class BrowserTest(unittest.TestCase):
             self.assertEqual(len(list(path.glob('*.png'))), 12)
             for item in path.iterdir():
                 self.assertEqual(struct.unpack('>II', item.read_bytes()[16:24]), (1080, 1440))
+
+    def test_render_bonus_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'album'
+            view=privacy.present(demo.example(yearbook.summarize),'percent')
+            cards=bonuses.select(bonuses.candidates(view),3)
+            posters.render(view,path,demo=True,bonuses=cards)
+            self.assertEqual(len(list(path.glob('*.png'))),12+len(cards))
+            for i in range(1,len(cards)+1):
+                image=(path/f'extra-{i:02d}.png').read_bytes()
+                self.assertEqual(struct.unpack('>II',image[16:24]),(1080,1440))
